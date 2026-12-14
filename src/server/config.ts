@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import type { AppSettings, InnerModelConfig, ProposerConfig } from '../shared/types.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 export const DEFAULT_PORT = Number(process.env.WISHHARNESS_PORT || process.env.PORT || 4318);
 
 export function getDataDir(): string {

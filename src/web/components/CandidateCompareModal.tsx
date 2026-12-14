@@ -1,6 +1,17 @@
-import React from 'react';
-import { X, Check, Trash2, AlertTriangle, Quote, Sparkles } from 'lucide-react';
-import type { ProposalRecord } from '../../shared/types.js';
+import React, { useState } from 'react';
+import {
+  X,
+  Check,
+  Trash2,
+  AlertTriangle,
+  Quote,
+  Sparkles,
+  FlaskConical,
+  Loader2,
+  CheckCircle2,
+  XCircle,
+} from 'lucide-react';
+import type { ProposalRecord, TrialRunRecord, TrialSideResult } from '../../shared/types.js';
 
 export interface CapabilityDiffViewItem {
   key: string;
@@ -16,26 +27,83 @@ export interface CapabilityDiffViewItem {
 interface Props {
   proposal: ProposalRecord;
   diff: CapabilityDiffViewItem[];
+  trials: TrialRunRecord[];
+  runningTrial: boolean;
+  onRunTrial: (proposalId: string, customPrompt?: string) => Promise<void>;
   onApply: (proposalId: string) => Promise<void>;
   onReject: (proposalId: string) => Promise<void>;
   onClose: () => void;
   onJumpConversation?: (conversationId: string) => void;
 }
 
+const TrialSideCard: React.FC<{ side: TrialSideResult; highlight?: boolean }> = ({ side, highlight }) => (
+  <div
+    className="p-3.5 rounded-xl border space-y-2.5 text-xs"
+    style={{
+      borderColor: highlight ? '#cfe1e1' : 'var(--wh-border)',
+      background: highlight ? 'var(--wh-teal-soft)' : 'var(--wh-bg)',
+    }}
+  >
+    <div className="flex items-center justify-between gap-2">
+      <span className="font-semibold">{side.label}</span>
+      <span className="text-[10px] font-mono-code" style={{ color: 'var(--wh-ink-secondary)' }}>
+        {side.durationMs}ms · {side.toolCalls} tools · ${side.costUsd.toFixed(4)}
+      </span>
+    </div>
+
+    <div className="space-y-1">
+      {side.checks.map((chk, idx) => (
+        <div key={idx} className="flex items-start gap-1.5 text-[11px]">
+          {chk.passed ? (
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: 'var(--wh-green)' }} />
+          ) : (
+            <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: 'var(--wh-red)' }} />
+          )}
+          <div>
+            <span className="font-medium">{chk.name}</span>
+            <span className="ml-1" style={{ color: 'var(--wh-ink-secondary)' }}>
+              — {chk.detail}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    {side.artifacts.length > 0 && (
+      <div className="space-y-1">
+        <p className="text-[10px] font-semibold uppercase" style={{ color: 'var(--wh-ink-muted)' }}>
+          Artifact Preview ({side.artifacts[0].path})
+        </p>
+        <pre
+          className="p-2 rounded-lg border text-[10px] font-mono-code max-h-36 overflow-auto whitespace-pre-wrap bg-white"
+          style={{ borderColor: 'var(--wh-border)' }}
+        >
+          {side.artifacts[0].preview}
+        </pre>
+      </div>
+    )}
+  </div>
+);
+
 export const CandidateCompareModal: React.FC<Props> = ({
   proposal,
   diff,
+  trials,
+  runningTrial,
+  onRunTrial,
   onApply,
   onReject,
   onClose,
   onJumpConversation,
 }) => {
+  const [customPrompt, setCustomPrompt] = useState('');
   const canDecide = proposal.status === 'ready';
+  const latestTrial = trials[0] || null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[1px] p-4">
       <div
-        className="w-full max-w-4xl rounded-xl border shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-5xl rounded-xl border shadow-xl overflow-hidden flex flex-col max-h-[92vh]"
         style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
       >
         {/* Header */}
@@ -46,9 +114,7 @@ export const CandidateCompareModal: React.FC<Props> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--wh-teal)' }} />
-              <h2 className="text-sm font-semibold truncate">
-                Candidate Capability Proposal
-              </h2>
+              <h2 className="text-sm font-semibold truncate">Candidate Capability Proposal</h2>
               <span
                 className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-medium"
                 style={{
@@ -119,6 +185,90 @@ export const CandidateCompareModal: React.FC<Props> = ({
                 <p className="text-xs leading-relaxed">{proposal.rationale}</p>
               </div>
             </div>
+          )}
+
+          {/* Sandboxed A/B Trial Runner Section */}
+          {diff.length > 0 && (
+            <section
+              className="p-4 rounded-xl border space-y-3"
+              style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-surface)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <FlaskConical className="w-4 h-4" style={{ color: 'var(--wh-teal)' }} />
+                  <h3 className="text-xs font-semibold">Sandboxed A/B Trial (Isolated Workspace Snapshot)</h3>
+                  {latestTrial?.comparison && (
+                    <span
+                      className="text-[10px] uppercase px-2 py-0.5 rounded-full font-semibold"
+                      style={{
+                        background:
+                          latestTrial.comparison.verdict === 'improved'
+                            ? 'var(--wh-green-soft)'
+                            : latestTrial.comparison.verdict === 'regressed'
+                              ? 'var(--wh-red-soft)'
+                              : 'var(--wh-amber-soft)',
+                        color:
+                          latestTrial.comparison.verdict === 'improved'
+                            ? 'var(--wh-green)'
+                            : latestTrial.comparison.verdict === 'regressed'
+                              ? 'var(--wh-red)'
+                              : 'var(--wh-amber)',
+                      }}
+                    >
+                      {latestTrial.comparison.verdict}
+                    </span>
+                  )}
+                  {latestTrial?.isSingleCase && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/5">
+                      Single-case ({latestTrial.caseSource})
+                    </span>
+                  )}
+                  {!latestTrial && (
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-black/5">Pending trial</span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    value={customPrompt}
+                    onChange={(e) => setCustomPrompt(e.target.value)}
+                    placeholder="Optional custom trial prompt (defaults to holdout)"
+                    className="w-64 rounded-lg border px-2.5 py-1.5 text-[11px] bg-white"
+                    style={{ borderColor: 'var(--wh-border)' }}
+                  />
+                  <button
+                    onClick={() => void onRunTrial(proposal.id, customPrompt || undefined)}
+                    disabled={runningTrial}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 disabled:opacity-50"
+                    style={{ background: 'var(--wh-teal)' }}
+                  >
+                    {runningTrial ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <FlaskConical className="w-3.5 h-3.5" />
+                    )}
+                    {runningTrial ? 'Running Trial...' : 'Run A/B Trial'}
+                  </button>
+                </div>
+              </div>
+
+              {latestTrial && latestTrial.baselineResult && latestTrial.candidateResult ? (
+                <div className="space-y-2.5">
+                  <p className="text-xs" style={{ color: 'var(--wh-ink-secondary)' }}>
+                    <strong>Verdict:</strong> {latestTrial.comparison?.summary} · Prompt:{' '}
+                    <span className="italic">“{latestTrial.inputPrompt}”</span>
+                  </p>
+                  <div className="grid md:grid-cols-2 gap-3">
+                    <TrialSideCard side={latestTrial.baselineResult} />
+                    <TrialSideCard side={latestTrial.candidateResult} highlight />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
+                  Runs Baseline vs Candidate simultaneously in two isolated temp snapshots with scrubbed secrets and blocked network proxy variables. Your live project folder is never modified.
+                </p>
+              )}
+            </section>
           )}
 
           {/* Capability Diff Cards */}
@@ -199,6 +349,11 @@ export const CandidateCompareModal: React.FC<Props> = ({
                             <strong>When:</strong> {item.after.applicableWhen}
                           </p>
                           <p className="leading-relaxed whitespace-pre-wrap">{item.after.content}</p>
+                          {item.after.scriptCode && (
+                            <pre className="mt-2 p-2 rounded bg-white text-[10px] font-mono-code overflow-x-auto max-h-40">
+                              {item.after.scriptCode}
+                            </pre>
+                          )}
                         </>
                       ) : (
                         <p className="italic" style={{ color: 'var(--wh-red)' }}>
@@ -208,7 +363,6 @@ export const CandidateCompareModal: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {/* Evidence Citations */}
                   {item.evidence.length > 0 && (
                     <div className="space-y-1.5 pt-1">
                       <p className="text-[10px] font-semibold uppercase flex items-center gap-1" style={{ color: 'var(--wh-ink-muted)' }}>

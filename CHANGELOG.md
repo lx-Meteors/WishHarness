@@ -2,6 +2,13 @@
 
 All notable changes to **WishHarness** are documented here across iterations `v0.1` through `v1.0`.
 
+## [v0.3.0] - 2026-12-15
+### Added
+- **Sandboxed A/B Trial Runner (`POST /api/proposals/:id/trial`)**: Clones project workspace into two isolated temporary snapshots (Baseline vs Candidate) with scrubbed secrets and blocked network proxy env vars; live workspace is never mutated.
+- **Holdout Preference & Honest Labeling**: Automatically selects a non-training holdout conversation prompt when available, labeling `caseSource` (`holdout` / `selected` / `synthetic`), `Single-case trial`, or `Pending trial`.
+- **Automated Structural Checks & Side-by-Side Comparison UI**: Evaluates clean completion, zero tool errors, generated workspace artifacts, Markdown comparison tables, and explicit `MISSING` flagging; displays side-by-side Baseline vs Candidate cards with artifact previews, token/cost/duration metrics, and verdict (`improved` / `mixed` / `regressed` / `inconclusive`).
+- **Optimization Memory**: Persists all trial verdicts into SQLite and feeds them into `prior_evolution_history.json` so subsequent Proposer cycles learn from prior successes and regressions; applying a trial-improved proposal marks capabilities `verified`.
+
 ## [v0.2.0] - 2026-12-15
 ### Added
 - **Manual Evolution Loop (`POST /api/projects/:id/evolve`)**: Explicit conversation scope selector (include/exclude), optional evolution goal, transparent read-scope & budget summary, and isolated staging export (`data/staging/<proposalId>/`).

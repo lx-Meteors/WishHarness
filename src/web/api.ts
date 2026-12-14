@@ -143,6 +143,12 @@ export const api = {
       method: 'POST',
     }),
 
+  runProposalTrial: (proposalId: string, inputPrompt?: string) =>
+    request<{ trial: import('../shared/types.js').TrialRunRecord }>(`/api/proposals/${proposalId}/trial`, {
+      method: 'POST',
+      body: JSON.stringify({ inputPrompt }),
+    }),
+
   toggleCapability: (capabilityId: string, enabled: boolean) =>
     request<{ capability: import('../shared/types.js').CapabilityItem }>(`/api/capabilities/${capabilityId}`, {
       method: 'PATCH',

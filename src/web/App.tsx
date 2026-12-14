@@ -114,9 +114,11 @@ export const App: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showEvolve, setShowEvolve] = useState(false);
   const [evolving, setEvolving] = useState(false);
+  const [runningTrial, setRunningTrial] = useState(false);
   const [inspectingProposal, setInspectingProposal] = useState<{
     proposal: ProposalRecord;
     diff: CapabilityDiffViewItem[];
+    trials: import('../shared/types.js').TrialRunRecord[];
   } | null>(null);
   const [showRightPanel, setShowRightPanel] = useState(true);
 
@@ -841,7 +843,7 @@ export const App: React.FC = () => {
           onInspectProposal={async (proposalId) => {
             try {
               const res = await api.getProposal(proposalId);
-              setInspectingProposal({ proposal: res.proposal, diff: res.diff });
+              setInspectingProposal({ proposal: res.proposal, diff: res.diff, trials: res.trials });
             } catch (err) {
               notify((err as Error).message);
             }
@@ -873,7 +875,7 @@ export const App: React.FC = () => {
               const res = await api.evolveProject(activeProject.id, selectedIds, goal || undefined);
               await loadWorkspace(activeProject.id);
               setShowEvolve(false);
-              setInspectingProposal({ proposal: res.proposal, diff: res.diff });
+              setInspectingProposal({ proposal: res.proposal, diff: res.diff, trials: [] });
             } catch (err) {
               notify((err as Error).message);
             } finally {
@@ -889,6 +891,22 @@ export const App: React.FC = () => {
         <CandidateCompareModal
           proposal={inspectingProposal.proposal}
           diff={inspectingProposal.diff}
+          trials={inspectingProposal.trials}
+          runningTrial={runningTrial}
+          onRunTrial={async (proposalId, customPrompt) => {
+            setRunningTrial(true);
+            try {
+              const res = await api.runProposalTrial(proposalId, customPrompt);
+              setInspectingProposal((prev) =>
+                prev ? { ...prev, trials: [res.trial, ...prev.trials] } : prev
+              );
+              notify(`A/B Trial completed: ${res.trial.comparison?.verdict || res.trial.status}`);
+            } catch (err) {
+              notify((err as Error).message);
+            } finally {
+              setRunningTrial(false);
+            }
+          }}
           onApply={async (proposalId) => {
             const res = await api.applyProposal(proposalId);
             await loadWorkspace(activeProject.id);

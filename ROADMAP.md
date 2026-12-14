@@ -6,7 +6,7 @@ WishHarness evolves iteratively from a rock-solid local AI workbench into a self
   - Project folder binding, multi-conversation SQLite WAL persistence, real OpenAI-compatible & Anthropic streaming clients, Freehand-style inner executor (`shell`, `read_file`, `write_file`), raw-preserving compaction, SSE `Last-Event-ID` replay, crash/restart recovery, quiet refined 3-pane UI, and `exp-analysis` example + acceptance script.
 - [x] **v0.2 — Manual Evolution Loop & Claude Code Outer Proposer**
   - Real Claude Code headless CLI proposer (`claude -p --output-format stream-json --allowedTools ... --max-budget-usd ...`) + API fallback + `[TEST MOCK]`, manual **Evolve** scope selection modal, prompt-injection framing & secret filtering, isolated staging + Zod validation, candidate diff & evidence citations, immutable version apply / discard / disable / rollback.
-- [ ] **v0.3 — Sandboxed A/B Trial Runner & Optimization Memory**
+- [x] **v0.3 — Sandboxed A/B Trial Runner & Optimization Memory**
   - Isolated workspace snapshot cloning, scrubbed network-blocked sandbox env, holdout preference & single-case labeling, side-by-side Baseline vs Candidate trial comparison, and feeding prior evolution/trial history into subsequent evolutions.
 - [ ] **v0.4 — UI Craft Polish, `@file` Mentions, Artifact Previewers & Live Diagnostics**
   - Markdown/CSV/code/diff previewers, `@file` composer autocomplete, conversation management (rename/archive), live model connectivity tester, and full coverage of all quiet UI states.

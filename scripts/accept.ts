@@ -99,7 +99,7 @@ async function main() {
     assert(failed.run.status === 'failed', 'Failure state did not transition to failed');
     console.log(`[accept] 5/7 Failure state & error capture verified`);
 
-    // 6. Manual Evolution -> Candidate Diff -> Apply v1 -> Verify evolved run produces standardized table
+    // 6. Manual Evolution -> Sandboxed A/B Trial -> Apply v1 -> Verify evolved run
     const evolveRes = (await (
       await fetch(`${baseUrl}/api/projects/${project.id}/evolve`, {
         method: 'POST',
@@ -113,13 +113,30 @@ async function main() {
     assert(evolveRes.proposal.status === 'ready', `Expected ready proposal, got ${evolveRes.proposal.status}`);
     assert(evolveRes.diff.length >= 2, 'Expected >= 2 capability diffs');
 
+    // Run isolated A/B trial before applying
+    const trialRes = (await (
+      await fetch(`${baseUrl}/api/proposals/${evolveRes.proposal.id}/trial`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      })
+    ).json()) as { trial: { status: string; comparison: { verdict: string; candidatePassed: number; baselinePassed: number } } };
+    assert(trialRes.trial.status === 'completed', `Trial did not complete: ${trialRes.trial.status}`);
+    assert(
+      trialRes.trial.comparison.verdict === 'improved',
+      `Expected improved trial verdict, got ${trialRes.trial.comparison.verdict}`
+    );
+    console.log(
+      `[accept] 6/8 Sandboxed A/B Trial passed (${trialRes.trial.comparison.candidatePassed} vs ${trialRes.trial.comparison.baselinePassed}, verdict=${trialRes.trial.comparison.verdict})`
+    );
+
     const applyRes = (await (
       await fetch(`${baseUrl}/api/proposals/${evolveRes.proposal.id}/apply`, { method: 'POST' })
     ).json()) as { version: { id: string; versionNum: number } };
     assert(applyRes.version.versionNum === 1, 'Expected applied version v1');
-    console.log(`[accept] 6/7 Manual Evolution proposed ${evolveRes.diff.length} changes & applied v1`);
+    console.log(`[accept] 7/8 Applied verified capability version v1`);
 
-    // 7. New conversation automatically applies v1 and flags MISSING values
+    // 8. New conversation automatically applies v1 and flags MISSING values
     const { conversation: evolvedConv } = (await (
       await fetch(`${baseUrl}/api/projects/${project.id}/conversations`, { method: 'POST' })
     ).json()) as { conversation: { id: string } };
@@ -134,9 +151,9 @@ async function main() {
     assert(evolvedDone.run.status === 'completed', 'Evolved run failed');
     const evolvedReport = fs.readFileSync(path.join(tmpProj, 'report/comparison.md'), 'utf8');
     assert(evolvedReport.includes('MISSING'), 'Evolved run report did not explicitly flag MISSING values');
-    console.log(`[accept] 7/7 Evolved run loaded v1 capabilities & flagged MISSING values cleanly`);
+    console.log(`[accept] 8/8 Evolved run loaded v1 capabilities & flagged MISSING values cleanly`);
 
-    console.log('\nALL v0.2 ACCEPTANCE CHECKS PASSED.');
+    console.log('\nALL v0.3 ACCEPTANCE CHECKS PASSED.');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     db.close();

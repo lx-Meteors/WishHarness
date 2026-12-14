@@ -12,6 +12,7 @@ import {
   rollbackProjectVersion,
 } from './evolution/capabilities.js';
 import { EvolutionManager } from './evolution/proposer.js';
+import { runSandboxedABTrial } from './evolution/trial.js';
 import { InnerHarnessManager } from './harness/inner.js';
 import { getWorkspaceDiffs, listWorkspaceFiles, readWorkspaceFile } from './harness/workspace.js';
 
@@ -456,11 +457,37 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
       return;
     }
     try {
-      const version = applyProposalToProject(db, proposal);
+      const trials = db.listTrialRuns(proposal.id);
+      const verified = trials.some((t) => t.status === 'completed' && t.comparison?.verdict === 'improved');
+      const version = applyProposalToProject(db, proposal, { verified });
       res.json({ version, proposal: db.getProposal(proposal.id) });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
     }
+  });
+
+  app.post('/api/proposals/:proposalId/trial', async (req, res) => {
+    const schema = z.object({ inputPrompt: z.string().max(4000).optional() });
+    const parsed = schema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid trial payload' });
+      return;
+    }
+    try {
+      const trial = await runSandboxedABTrial(db, req.params.proposalId, parsed.data.inputPrompt);
+      res.status(201).json({ trial });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/proposals/:proposalId/trials', (req, res) => {
+    const proposal = db.getProposal(req.params.proposalId);
+    if (!proposal) {
+      res.status(404).json({ error: 'Proposal not found' });
+      return;
+    }
+    res.json({ trials: db.listTrialRuns(proposal.id) });
   });
 
   app.post('/api/proposals/:proposalId/reject', (req, res) => {
