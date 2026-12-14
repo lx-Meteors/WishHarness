@@ -1,0 +1,342 @@
+import React, { useState } from 'react';
+import {
+  FileText,
+  Folder,
+  GitCompare,
+  Sparkles,
+  History,
+  CheckCircle2,
+  RefreshCw,
+  X,
+} from 'lucide-react';
+import type {
+  CapabilityVersion,
+  FileDiffEntry,
+  ProposalRecord,
+  WorkspaceFileEntry,
+} from '../../shared/types.js';
+import { api } from '../api.js';
+
+interface Props {
+  projectId: string | null;
+  files: WorkspaceFileEntry[];
+  diffs: FileDiffEntry[];
+  activeVersion: CapabilityVersion | null;
+  versions: CapabilityVersion[];
+  proposals: ProposalRecord[];
+  onRefreshWorkspace: () => void;
+}
+
+export const RightPanel: React.FC<Props> = ({
+  projectId,
+  files,
+  diffs,
+  activeVersion,
+  versions,
+  proposals,
+  onRefreshWorkspace,
+}) => {
+  const [section, setSection] = useState<'capabilities' | 'workspace'>('capabilities');
+  const [capTab, setCapTab] = useState<'enabled' | 'candidates' | 'history'>('enabled');
+  const [wsTab, setWsTab] = useState<'files' | 'diffs'>('files');
+  const [previewFile, setPreviewFile] = useState<{ path: string; content: string; truncated: boolean } | null>(null);
+
+  const openFile = async (relPath: string) => {
+    if (!projectId) return;
+    try {
+      const res = await api.readWorkspaceFile(projectId, relPath);
+      setPreviewFile(res.file);
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <aside
+      className="w-80 shrink-0 border-l flex flex-col h-full overflow-hidden"
+      style={{ background: 'var(--wh-surface)', borderColor: 'var(--wh-border)' }}
+    >
+      {/* Top Section Switcher */}
+      <div className="flex border-b px-2 pt-2 gap-1" style={{ borderColor: 'var(--wh-border)' }}>
+        <button
+          onClick={() => setSection('capabilities')}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-t-lg transition-colors"
+          style={{
+            background: section === 'capabilities' ? 'var(--wh-card)' : 'transparent',
+            color: section === 'capabilities' ? 'var(--wh-ink)' : 'var(--wh-ink-secondary)',
+          }}
+        >
+          <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--wh-teal)' }} />
+          Capabilities
+        </button>
+        <button
+          onClick={() => setSection('workspace')}
+          className="flex-1 flex items-center justify-center gap-1.5 py-2 text-xs font-medium rounded-t-lg transition-colors"
+          style={{
+            background: section === 'workspace' ? 'var(--wh-card)' : 'transparent',
+            color: section === 'workspace' ? 'var(--wh-ink)' : 'var(--wh-ink-secondary)',
+          }}
+        >
+          <Folder className="w-3.5 h-3.5" />
+          Workspace
+          {diffs.length > 0 && (
+            <span
+              className="text-[10px] px-1.5 py-0.2 rounded-full"
+              style={{ background: 'var(--wh-teal-soft)', color: 'var(--wh-teal)' }}
+            >
+              {diffs.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {section === 'capabilities' ? (
+        <div className="flex-1 flex flex-col min-h-0" style={{ background: 'var(--wh-card)' }}>
+          {/* 3-Tab Capability Sub-nav: Enabled / Candidates / History */}
+          <div className="grid grid-cols-3 border-b text-[11px]" style={{ borderColor: 'var(--wh-border)' }}>
+            {(
+              [
+                ['enabled', 'Enabled'],
+                ['candidates', `Candidates (${proposals.filter((p) => p.status === 'ready').length})`],
+                ['history', `History (${versions.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setCapTab(key)}
+                className="py-2 font-medium border-b-2 transition-colors"
+                style={{
+                  borderColor: capTab === key ? 'var(--wh-teal)' : 'transparent',
+                  color: capTab === key ? 'var(--wh-teal)' : 'var(--wh-ink-secondary)',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+            {capTab === 'enabled' && (
+              <>
+                {!activeVersion || !activeVersion.capabilities?.length ? (
+                  <div className="p-4 rounded-lg border border-dashed text-center space-y-1.5" style={{ borderColor: 'var(--wh-border)' }}>
+                    <CheckCircle2 className="w-5 h-5 mx-auto opacity-40" />
+                    <p className="text-xs font-medium">No enabled capabilities yet</p>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--wh-ink-secondary)' }}>
+                      Work through a few tasks in this project, then click <strong>Evolve</strong> to distill reusable project rules and skills.
+                    </p>
+                  </div>
+                ) : (
+                  activeVersion.capabilities.map((cap) => (
+                    <div
+                      key={cap.id}
+                      className="p-3 rounded-lg border space-y-1"
+                      style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold truncate">{cap.name}</span>
+                        <span
+                          className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded"
+                          style={{ background: 'var(--wh-teal-soft)', color: 'var(--wh-teal)' }}
+                        >
+                          {cap.type}
+                        </span>
+                      </div>
+                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--wh-ink-secondary)' }}>
+                        {cap.content}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+
+            {capTab === 'candidates' && (
+              <>
+                {proposals.length === 0 ? (
+                  <div className="p-4 rounded-lg border border-dashed text-center space-y-1.5" style={{ borderColor: 'var(--wh-border)' }}>
+                    <Sparkles className="w-5 h-5 mx-auto opacity-40" />
+                    <p className="text-xs font-medium">No evolution candidates</p>
+                    <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
+                      Manual evolution proposals will appear here with diffs and evidence citations.
+                    </p>
+                  </div>
+                ) : (
+                  proposals.map((p) => (
+                    <div
+                      key={p.id}
+                      className="p-3 rounded-lg border space-y-1"
+                      style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium truncate">{p.goal || 'Project evolution'}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/5">{p.status}</span>
+                      </div>
+                      <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
+                        {p.problem || p.rationale || 'Proposal recorded'}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+
+            {capTab === 'history' && (
+              <>
+                {versions.length === 0 ? (
+                  <div className="p-4 rounded-lg border border-dashed text-center space-y-1.5" style={{ borderColor: 'var(--wh-border)' }}>
+                    <History className="w-5 h-5 mx-auto opacity-40" />
+                    <p className="text-xs font-medium">Baseline (v0)</p>
+                    <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
+                      Applied capability versions form a rollback-ready timeline here.
+                    </p>
+                  </div>
+                ) : (
+                  versions.map((v) => (
+                    <div
+                      key={v.id}
+                      className="p-3 rounded-lg border space-y-1"
+                      style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold">v{v.versionNum}</span>
+                        {activeVersion?.id === v.id && (
+                          <span
+                            className="text-[10px] px-1.5 py-0.5 rounded"
+                            style={{ background: 'var(--wh-green-soft)', color: 'var(--wh-green)' }}
+                          >
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
+                        {v.summary || `${v.capabilities?.length ?? 0} capabilities`}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col min-h-0" style={{ background: 'var(--wh-card)' }}>
+          <div className="flex items-center justify-between px-3 py-2 border-b" style={{ borderColor: 'var(--wh-border)' }}>
+            <div className="flex gap-1">
+              <button
+                onClick={() => setWsTab('files')}
+                className="px-2 py-1 text-[11px] font-medium rounded"
+                style={{
+                  background: wsTab === 'files' ? 'var(--wh-teal-soft)' : 'transparent',
+                  color: wsTab === 'files' ? 'var(--wh-teal)' : 'var(--wh-ink-secondary)',
+                }}
+              >
+                Files ({files.filter((f) => f.type === 'file').length})
+              </button>
+              <button
+                onClick={() => setWsTab('diffs')}
+                className="px-2 py-1 text-[11px] font-medium rounded flex items-center gap-1"
+                style={{
+                  background: wsTab === 'diffs' ? 'var(--wh-teal-soft)' : 'transparent',
+                  color: wsTab === 'diffs' ? 'var(--wh-teal)' : 'var(--wh-ink-secondary)',
+                }}
+              >
+                <GitCompare className="w-3 h-3" />
+                Changes ({diffs.length})
+              </button>
+            </div>
+            <button
+              onClick={onRefreshWorkspace}
+              className="p-1 rounded hover:bg-black/5"
+              title="Refresh workspace"
+            >
+              <RefreshCw className="w-3.5 h-3.5" style={{ color: 'var(--wh-ink-secondary)' }} />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2.5">
+            {wsTab === 'files' ? (
+              <div className="space-y-0.5">
+                {files.length === 0 ? (
+                  <p className="text-xs p-3 text-center" style={{ color: 'var(--wh-ink-muted)' }}>
+                    Open a project folder to browse files.
+                  </p>
+                ) : (
+                  files.map((entry) => {
+                    const depth = entry.path.split('/').length - 1;
+                    return (
+                      <button
+                        key={entry.path}
+                        disabled={entry.type === 'dir'}
+                        onClick={() => openFile(entry.path)}
+                        className="w-full flex items-center gap-1.5 px-2 py-1 rounded text-left text-xs hover:bg-black/5 disabled:hover:bg-transparent disabled:opacity-75 transition-colors"
+                        style={{ paddingLeft: `${8 + depth * 12}px` }}
+                      >
+                        {entry.type === 'dir' ? (
+                          <Folder className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--wh-teal)' }} />
+                        ) : (
+                          <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--wh-ink-muted)' }} />
+                        )}
+                        <span className="truncate">{entry.name}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {diffs.length === 0 ? (
+                  <p className="text-xs p-3 text-center" style={{ color: 'var(--wh-ink-muted)' }}>
+                    No workspace file changes detected yet.
+                  </p>
+                ) : (
+                  diffs.map((d) => (
+                    <div
+                      key={d.path}
+                      className="rounded-lg border overflow-hidden"
+                      style={{ borderColor: 'var(--wh-border)' }}
+                    >
+                      <div
+                        className="px-2.5 py-1.5 text-[11px] font-mono-code font-medium flex items-center justify-between"
+                        style={{ background: 'var(--wh-surface)' }}
+                      >
+                        <span className="truncate">{d.path}</span>
+                        <span className="text-[10px] uppercase">{d.status}</span>
+                      </div>
+                      <pre className="p-2 text-[10px] font-mono-code overflow-x-auto max-h-48 leading-relaxed bg-white">
+                        {d.diff}
+                      </pre>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* File Preview Overlay */}
+      {previewFile && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6">
+          <div
+            className="w-full max-w-3xl max-h-[80vh] rounded-xl border shadow-xl flex flex-col overflow-hidden"
+            style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
+          >
+            <div
+              className="flex items-center justify-between px-4 py-3 border-b"
+              style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-surface)' }}
+            >
+              <span className="text-xs font-mono-code font-medium">{previewFile.path}</span>
+              <button onClick={() => setPreviewFile(null)} className="p-1 rounded hover:bg-black/5">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <pre className="flex-1 overflow-auto p-4 text-xs font-mono-code leading-relaxed whitespace-pre-wrap">
+              {previewFile.content}
+            </pre>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+};

@@ -1,0 +1,165 @@
+import type {
+  AppSettings,
+  CapabilityVersion,
+  Conversation,
+  FileDiffEntry,
+  Project,
+  ProposalRecord,
+  RunEventRecord,
+  RunRecord,
+  UIMessage,
+  WorkspaceFileEntry,
+} from '../shared/types.js';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    ...init,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  health: () =>
+    request<{
+      ok: boolean;
+      version: string;
+      claudeDetected: boolean;
+      recoveredRuns: number;
+      exampleProjectPath: string | null;
+    }>('/api/health'),
+
+  getSettings: () =>
+    request<{
+      settings: AppSettings;
+      claudeDetected: boolean;
+      exampleProjectPath: string | null;
+    }>('/api/settings'),
+
+  saveSettings: (patch: Partial<AppSettings>) =>
+    request<{ settings: AppSettings }>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+
+  listProjects: () => request<{ projects: Project[] }>('/api/projects'),
+
+  openProject: (rootPath: string, name?: string) =>
+    request<{ project: Project }>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify({ rootPath, name }),
+    }),
+
+  listConversations: (projectId: string) =>
+    request<{ conversations: Conversation[] }>(`/api/projects/${projectId}/conversations`),
+
+  createConversation: (projectId: string, title?: string) =>
+    request<{ conversation: Conversation }>(`/api/projects/${projectId}/conversations`, {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    }),
+
+  updateConversation: (conversationId: string, patch: { title?: string; archived?: boolean }) =>
+    request<{ conversation: Conversation }>(`/api/conversations/${conversationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  getConversationMessages: (conversationId: string) =>
+    request<{
+      conversation: Conversation;
+      messages: UIMessage[];
+      runs: RunRecord[];
+      workingContextMeta: {
+        messageCount: number;
+        compactionCount: number;
+        lastCompactedAt: string | null;
+      };
+    }>(`/api/conversations/${conversationId}/messages`),
+
+  sendMessage: (conversationId: string, content: string) =>
+    request<{ run: RunRecord; userMessageId: string }>(`/api/conversations/${conversationId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+
+  stopRun: (runId: string) =>
+    request<{ run: RunRecord }>(`/api/runs/${runId}/stop`, { method: 'POST' }),
+
+  resumeRun: (runId: string) =>
+    request<{ run: RunRecord }>(`/api/runs/${runId}/resume`, { method: 'POST' }),
+
+  confirmWrite: (runId: string, decision: 'approve' | 'skip') =>
+    request<{ run: RunRecord }>(`/api/runs/${runId}/confirm-write`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    }),
+
+  listWorkspaceFiles: (projectId: string) =>
+    request<{ files: WorkspaceFileEntry[] }>(`/api/projects/${projectId}/workspace/files`),
+
+  readWorkspaceFile: (projectId: string, filePath: string) =>
+    request<{ file: { path: string; content: string; size: number; truncated: boolean } }>(
+      `/api/projects/${projectId}/workspace/file?path=${encodeURIComponent(filePath)}`
+    ),
+
+  getWorkspaceDiffs: (projectId: string) =>
+    request<{ diffs: FileDiffEntry[] }>(`/api/projects/${projectId}/workspace/diffs`),
+
+  getCapabilities: (projectId: string) =>
+    request<{
+      activeVersion: CapabilityVersion | null;
+      versions: CapabilityVersion[];
+      proposals: ProposalRecord[];
+    }>(`/api/projects/${projectId}/capabilities`),
+};
+
+export function subscribeConversationStream(
+  conversationId: string,
+  afterSeq: number,
+  onEvent: (evt: RunEventRecord) => void,
+  onError?: () => void
+): () => void {
+  const url = `/api/conversations/${conversationId}/stream?afterSeq=${afterSeq}`;
+  const es = new EventSource(url);
+  const eventTypes: RunEventRecord['type'][] = [
+    'run_started',
+    'turn_started',
+    'text_delta',
+    'assistant_message',
+    'tool_started',
+    'tool_output',
+    'tool_finished',
+    'compaction',
+    'meter',
+    'confirmation_required',
+    'run_finished',
+    'run_failed',
+    'run_stopped',
+    'capabilities_loaded',
+  ];
+
+  const handler = (e: MessageEvent) => {
+    try {
+      const parsed = JSON.parse(e.data) as RunEventRecord;
+      onEvent(parsed);
+    } catch {
+      // ignore parse errors
+    }
+  };
+
+  for (const t of eventTypes) {
+    es.addEventListener(t, handler as EventListener);
+  }
+  es.onerror = () => {
+    onError?.();
+  };
+
+  return () => {
+    es.close();
+  };
+}
