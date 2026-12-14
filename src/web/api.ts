@@ -46,6 +46,12 @@ export const api = {
       body: JSON.stringify(patch),
     }),
 
+  testSettings: () =>
+    request<{
+      inner: { ok: boolean; detail: string };
+      proposer: { ok: boolean; detail: string };
+    }>('/api/settings/test', { method: 'POST' }),
+
   listProjects: () => request<{ projects: Project[] }>('/api/projects'),
 
   openProject: (rootPath: string, name?: string) =>

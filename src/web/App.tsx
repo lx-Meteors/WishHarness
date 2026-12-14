@@ -32,6 +32,7 @@ import type {
 import { api, subscribeConversationStream } from './api.js';
 import { CandidateCompareModal, type CapabilityDiffViewItem } from './components/CandidateCompareModal.js';
 import { EvolveModal } from './components/EvolveModal.js';
+import { MarkdownView } from './components/MarkdownView.js';
 import { RightPanel } from './components/RightPanel.js';
 import { SettingsModal } from './components/SettingsModal.js';
 
@@ -666,10 +667,10 @@ export const App: React.FC = () => {
                   return (
                     <div key={msg.id} className="space-y-1">
                       <div
-                        className="px-4 py-3.5 rounded-2xl border text-sm leading-relaxed whitespace-pre-wrap"
+                        className="px-4 py-3.5 rounded-2xl border"
                         style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
                       >
-                        {msg.content}
+                        <MarkdownView content={msg.content} />
                       </div>
                     </div>
                   );
@@ -781,11 +782,47 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Composer */}
+        {/* Composer with @file mention autocomplete */}
         <div
-          className="px-6 py-4 border-t shrink-0"
+          className="px-6 py-4 border-t shrink-0 relative"
           style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
         >
+          {(() => {
+            const atMatch = composer.match(/(?:^|\s)@([^\s]*)$/);
+            if (!atMatch || !activeProject) return null;
+            const query = atMatch[1].toLowerCase();
+            const matches = files
+              .filter((f) => f.type === 'file' && f.path.toLowerCase().includes(query))
+              .slice(0, 6);
+            if (matches.length === 0) return null;
+            return (
+              <div
+                className="max-w-3xl mx-auto mb-2 rounded-xl border shadow-md overflow-hidden"
+                style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
+              >
+                <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider border-b" style={{ background: 'var(--wh-surface)', borderColor: 'var(--wh-border)', color: 'var(--wh-ink-muted)' }}>
+                  Attach @file reference
+                </div>
+                {matches.map((m) => (
+                  <button
+                    key={m.path}
+                    type="button"
+                    onClick={() => {
+                      setComposer((cur) => cur.replace(/@([^\s]*)$/, `@${m.path} `));
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-xs font-mono-code hover:bg-black/5 flex items-center justify-between"
+                  >
+                    <span>{m.path}</span>
+                    {m.size !== undefined && (
+                      <span className="text-[10px]" style={{ color: 'var(--wh-ink-muted)' }}>
+                        {m.size} B
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
           <div className="max-w-3xl mx-auto flex items-end gap-2.5">
             <textarea
               value={composer}
@@ -794,7 +831,7 @@ export const App: React.FC = () => {
               rows={2}
               placeholder={
                 activeProject
-                  ? 'Make a wish for this project... (Enter to send, Shift+Enter for newline)'
+                  ? 'Make a wish for this project... Type @ to reference workspace files (Enter to send)'
                   : 'Open a project folder first...'
               }
               onKeyDown={(e) => {

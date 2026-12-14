@@ -117,6 +117,64 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
     res.json({ settings: maskSettingsForClient(saved) });
   });
 
+  app.post('/api/settings/test', async (_req, res) => {
+    const settings = db.getSettings();
+    const innerResult: { ok: boolean; detail: string } = { ok: false, detail: '' };
+    const proposerResult: { ok: boolean; detail: string } = { ok: false, detail: '' };
+
+    // Test inner model config
+    if (settings.inner.provider === 'mock-scripted') {
+      innerResult.ok = true;
+      innerResult.detail = '[TEST MOCK] Offline scripted inner model ready (tests/acceptance only).';
+    } else if (!settings.inner.apiKey && !settings.inner.baseUrl.includes('localhost') && !settings.inner.baseUrl.includes('127.0.0.1')) {
+      innerResult.ok = false;
+      innerResult.detail = `No API key configured for ${settings.inner.provider}.`;
+    } else {
+      try {
+        const probeUrl =
+          settings.inner.provider === 'anthropic'
+            ? `${settings.inner.baseUrl.replace(/\/+$/, '')}/v1/models`
+            : `${settings.inner.baseUrl.replace(/\/+$/, '')}/models`;
+        const headers: Record<string, string> =
+          settings.inner.provider === 'anthropic'
+            ? { 'x-api-key': settings.inner.apiKey, 'anthropic-version': '2023-06-01' }
+            : settings.inner.apiKey
+              ? { Authorization: `Bearer ${settings.inner.apiKey}` }
+              : {};
+        const r = await fetch(probeUrl, { headers, signal: AbortSignal.timeout(5000) });
+        innerResult.ok = r.ok || r.status === 404; // some compatible gateways don't expose /models
+        innerResult.detail = r.ok
+          ? `Connected (${r.status}) to ${settings.inner.baseUrl}`
+          : `Endpoint responded with HTTP ${r.status}`;
+      } catch (err) {
+        innerResult.ok = false;
+        innerResult.detail = `Connection failed: ${(err as Error).message}`;
+      }
+    }
+
+    // Test outer proposer config
+    if (settings.proposer.mode === 'mock-proposer') {
+      proposerResult.ok = true;
+      proposerResult.detail = '[TEST MOCK] Offline evolution proposer ready (tests/acceptance only).';
+    } else if (settings.proposer.mode === 'disabled') {
+      proposerResult.ok = false;
+      proposerResult.detail = 'Outer proposer is currently disabled.';
+    } else if (settings.proposer.mode === 'claude-cli') {
+      const bin = detectClaudeBinary();
+      proposerResult.ok = Boolean(bin);
+      proposerResult.detail = bin
+        ? `Claude Code CLI detected at ${bin}`
+        : `Claude Code CLI ("${settings.proposer.claudePath}") not found in PATH.`;
+    } else {
+      proposerResult.ok = Boolean(settings.proposer.apiKey);
+      proposerResult.detail = settings.proposer.apiKey
+        ? `API fallback configured (${settings.proposer.model})`
+        : 'API fallback key is not configured.';
+    }
+
+    res.json({ inner: innerResult, proposer: proposerResult });
+  });
+
   // ---- Projects ----
   app.get('/api/projects', (_req, res) => {
     res.json({ projects: db.listProjects() });

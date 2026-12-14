@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Cpu, Sparkles, ShieldAlert } from 'lucide-react';
+import { X, Cpu, Sparkles, ShieldAlert, Activity, CheckCircle2, XCircle } from 'lucide-react';
 import type { AppSettings, LLMProvider, ProposerMode } from '../../shared/types.js';
+import { api } from '../api.js';
 
 interface Props {
   settings: AppSettings;
@@ -13,7 +14,26 @@ export const SettingsModal: React.FC<Props> = ({ settings, claudeDetected, onSav
   const [inner, setInner] = useState({ ...settings.inner });
   const [proposer, setProposer] = useState({ ...settings.proposer });
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [diag, setDiag] = useState<{
+    inner: { ok: boolean; detail: string };
+    proposer: { ok: boolean; detail: string };
+  } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  const handleTest = async () => {
+    setTesting(true);
+    setErr(null);
+    try {
+      await onSave({ inner, proposer });
+      const res = await api.testSettings();
+      setDiag(res);
+    } catch (error) {
+      setErr((error as Error).message);
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -301,23 +321,63 @@ export const SettingsModal: React.FC<Props> = ({ settings, claudeDetected, onSav
             </div>
           </section>
 
-          <div className="flex justify-end gap-2 pt-2">
+          {diag && (
+            <div
+              className="p-3.5 rounded-lg border space-y-2 text-xs"
+              style={{ background: 'var(--wh-bg)', borderColor: 'var(--wh-border)' }}
+            >
+              <div className="flex items-start gap-2">
+                {diag.inner.ok ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--wh-green)' }} />
+                ) : (
+                  <XCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--wh-red)' }} />
+                )}
+                <div>
+                  <strong>Inner Executor:</strong> {diag.inner.detail}
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                {diag.proposer.ok ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--wh-green)' }} />
+                ) : (
+                  <XCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--wh-red)' }} />
+                )}
+                <div>
+                  <strong>Outer Proposer:</strong> {diag.proposer.detail}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-medium border hover:bg-black/5 transition-colors"
+              onClick={() => void handleTest()}
+              disabled={testing}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border bg-white hover:bg-black/5 transition-colors disabled:opacity-60"
               style={{ borderColor: 'var(--wh-border)' }}
             >
-              Cancel
+              <Activity className="w-3.5 h-3.5" style={{ color: 'var(--wh-teal)' }} />
+              {testing ? 'Testing Connectivity...' : 'Save & Test Connectivity'}
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-lg text-xs font-medium text-white transition-colors disabled:opacity-60"
-              style={{ background: 'var(--wh-teal)' }}
-            >
-              {saving ? 'Saving...' : 'Save Settings'}
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-lg text-xs font-medium border hover:bg-black/5 transition-colors"
+                style={{ borderColor: 'var(--wh-border)' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-lg text-xs font-medium text-white transition-colors disabled:opacity-60"
+                style={{ background: 'var(--wh-teal)' }}
+              >
+                {saving ? 'Saving...' : 'Save Settings'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

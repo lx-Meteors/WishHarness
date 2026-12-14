@@ -7,7 +7,6 @@ import {
   History,
   CheckCircle2,
   RefreshCw,
-  X,
 } from 'lucide-react';
 import type {
   CapabilityVersion,
@@ -16,6 +15,7 @@ import type {
   WorkspaceFileEntry,
 } from '../../shared/types.js';
 import { api } from '../api.js';
+import { ArtifactPreviewModal } from './ArtifactPreviewModal.js';
 
 interface Props {
   projectId: string | null;
@@ -370,27 +370,9 @@ export const RightPanel: React.FC<Props> = ({
         </div>
       )}
 
-      {/* File Preview Overlay */}
+      {/* File Preview Overlay (Markdown / CSV Table / Code) */}
       {previewFile && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6">
-          <div
-            className="w-full max-w-3xl max-h-[80vh] rounded-xl border shadow-xl flex flex-col overflow-hidden"
-            style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
-          >
-            <div
-              className="flex items-center justify-between px-4 py-3 border-b"
-              style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-surface)' }}
-            >
-              <span className="text-xs font-mono-code font-medium">{previewFile.path}</span>
-              <button onClick={() => setPreviewFile(null)} className="p-1 rounded hover:bg-black/5">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <pre className="flex-1 overflow-auto p-4 text-xs font-mono-code leading-relaxed whitespace-pre-wrap">
-              {previewFile.content}
-            </pre>
-          </div>
-        </div>
+        <ArtifactPreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
       )}
     </aside>
   );

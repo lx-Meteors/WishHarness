@@ -2,6 +2,13 @@
 
 All notable changes to **WishHarness** are documented here across iterations `v0.1` through `v1.0`.
 
+## [v0.4.0] - 2026-12-15
+### Added
+- **Editorial Markdown & Table Renderer (`MarkdownView`)**: Crisp, XSS-safe rendering of assistant responses including headings, fenced code blocks, lists, inline code, and Markdown comparison tables with `MISSING` cells highlighted.
+- **Artifact Previewers (`ArtifactPreviewModal`)**: Rich formatted CSV table previewer (with empty cells explicitly highlighted), Markdown rendered/raw switcher, and monospace code viewer inside the Workspace inspector.
+- **`@file` Context Autocomplete**: Typing `@` in the composer opens an instant workspace file picker that inserts `@relative/path` references directly into wishes.
+- **Live Connectivity Diagnostics (`POST /api/settings/test`)**: One-click inner executor and outer proposer health check directly from the Settings modal.
+
 ## [v0.3.0] - 2026-12-15
 ### Added
 - **Sandboxed A/B Trial Runner (`POST /api/proposals/:id/trial`)**: Clones project workspace into two isolated temporary snapshots (Baseline vs Candidate) with scrubbed secrets and blocked network proxy env vars; live workspace is never mutated.
