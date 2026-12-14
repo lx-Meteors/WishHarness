@@ -116,6 +116,47 @@ export const api = {
       versions: CapabilityVersion[];
       proposals: ProposalRecord[];
     }>(`/api/projects/${projectId}/capabilities`),
+
+  evolveProject: (projectId: string, selectedConversationIds: string[], goal?: string) =>
+    request<{
+      proposal: ProposalRecord;
+      diff: import('./components/CandidateCompareModal.js').CapabilityDiffViewItem[];
+    }>(`/api/projects/${projectId}/evolve`, {
+      method: 'POST',
+      body: JSON.stringify({ selectedConversationIds, goal }),
+    }),
+
+  getProposal: (proposalId: string) =>
+    request<{
+      proposal: ProposalRecord;
+      diff: import('./components/CandidateCompareModal.js').CapabilityDiffViewItem[];
+      trials: import('../shared/types.js').TrialRunRecord[];
+    }>(`/api/proposals/${proposalId}`),
+
+  applyProposal: (proposalId: string) =>
+    request<{ version: CapabilityVersion; proposal: ProposalRecord }>(`/api/proposals/${proposalId}/apply`, {
+      method: 'POST',
+    }),
+
+  rejectProposal: (proposalId: string) =>
+    request<{ proposal: ProposalRecord }>(`/api/proposals/${proposalId}/reject`, {
+      method: 'POST',
+    }),
+
+  toggleCapability: (capabilityId: string, enabled: boolean) =>
+    request<{ capability: import('../shared/types.js').CapabilityItem }>(`/api/capabilities/${capabilityId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    }),
+
+  rollbackCapabilities: (projectId: string, versionId: string | null) =>
+    request<{ activeVersion: CapabilityVersion | null }>(
+      `/api/projects/${projectId}/capabilities/rollback`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ versionId }),
+      }
+    ),
 };
 
 export function subscribeConversationStream(

@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { APP_VERSION, detectClaudeBinary, maskSettingsForClient } from './config.js';
 import { WishDB } from './db.js';
+import {
+  applyProposalToProject,
+  computeProposalDiff,
+  rollbackProjectVersion,
+} from './evolution/capabilities.js';
+import { EvolutionManager } from './evolution/proposer.js';
 import { InnerHarnessManager } from './harness/inner.js';
 import { getWorkspaceDiffs, listWorkspaceFiles, readWorkspaceFile } from './harness/workspace.js';
 
@@ -13,6 +19,7 @@ export interface AppContext {
   app: express.Express;
   db: WishDB;
   harness: InnerHarnessManager;
+  evolution: EvolutionManager;
   recoveredRuns: number;
 }
 
@@ -70,6 +77,7 @@ const settingsPatchSchema = z.object({
 export function createApp(options?: { dbPath?: string; staticDir?: string }): AppContext {
   const db = new WishDB(options?.dbPath);
   const harness = new InnerHarnessManager(db);
+  const evolution = new EvolutionManager(db);
   const recoveredRuns = harness.recoverIncompleteRuns();
 
   const app = express();
@@ -390,7 +398,7 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
     }
   });
 
-  // ---- Capabilities Read Foundation (v0.2 adds Evolve/Apply/Rollback) ----
+  // ---- Capabilities & Manual Evolution Loop ----
   app.get('/api/projects/:projectId/capabilities', (req, res) => {
     const project = db.getProject(req.params.projectId);
     if (!project) {
@@ -403,6 +411,103 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
     const versions = db.listCapabilityVersions(project.id);
     const proposals = db.listProposals(project.id);
     res.json({ activeVersion, versions, proposals });
+  });
+
+  app.post('/api/projects/:projectId/evolve', async (req, res) => {
+    const schema = z.object({
+      selectedConversationIds: z.array(z.string()),
+      goal: z.string().max(1000).optional(),
+    });
+    const parsed = schema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'selectedConversationIds array is required' });
+      return;
+    }
+    try {
+      const proposal = await evolution.startEvolution({
+        projectId: req.params.projectId,
+        selectedConversationIds: parsed.data.selectedConversationIds,
+        goal: parsed.data.goal,
+      });
+      const baseCaps = proposal.baseVersionId ? db.listCapabilitiesForVersion(proposal.baseVersionId) : [];
+      const diff = computeProposalDiff(baseCaps, proposal.changes);
+      res.status(201).json({ proposal, diff });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/proposals/:proposalId', (req, res) => {
+    const proposal = db.getProposal(req.params.proposalId);
+    if (!proposal) {
+      res.status(404).json({ error: 'Proposal not found' });
+      return;
+    }
+    const baseCaps = proposal.baseVersionId ? db.listCapabilitiesForVersion(proposal.baseVersionId) : [];
+    const diff = computeProposalDiff(baseCaps, proposal.changes);
+    const trials = db.listTrialRuns(proposal.id);
+    res.json({ proposal, diff, trials });
+  });
+
+  app.post('/api/proposals/:proposalId/apply', (req, res) => {
+    const proposal = db.getProposal(req.params.proposalId);
+    if (!proposal) {
+      res.status(404).json({ error: 'Proposal not found' });
+      return;
+    }
+    try {
+      const version = applyProposalToProject(db, proposal);
+      res.json({ version, proposal: db.getProposal(proposal.id) });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/proposals/:proposalId/reject', (req, res) => {
+    const proposal = db.getProposal(req.params.proposalId);
+    if (!proposal) {
+      res.status(404).json({ error: 'Proposal not found' });
+      return;
+    }
+    const updated = db.updateProposal(proposal.id, { status: 'rejected' });
+    res.json({ proposal: updated });
+  });
+
+  app.post('/api/proposals/:proposalId/cancel', (req, res) => {
+    const updated = evolution.cancelProposal(req.params.proposalId);
+    if (!updated) {
+      res.status(404).json({ error: 'Proposal not found' });
+      return;
+    }
+    res.json({ proposal: updated });
+  });
+
+  app.patch('/api/capabilities/:capabilityId', (req, res) => {
+    const parsed = z.object({ enabled: z.boolean() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'enabled boolean is required' });
+      return;
+    }
+    const updated = db.toggleCapabilityEnabled(req.params.capabilityId, parsed.data.enabled);
+    if (!updated) {
+      res.status(404).json({ error: 'Capability not found' });
+      return;
+    }
+    res.json({ capability: updated });
+  });
+
+  app.post('/api/projects/:projectId/capabilities/rollback', (req, res) => {
+    const parsed = z.object({ versionId: z.string().nullable() }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'versionId (string or null) is required' });
+      return;
+    }
+    try {
+      const result = rollbackProjectVersion(db, req.params.projectId, parsed.data.versionId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
   });
 
   // ---- Serve Built Frontend if present ----
@@ -421,5 +526,5 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
     });
   }
 
-  return { app, db, harness, recoveredRuns };
+  return { app, db, harness, evolution, recoveredRuns };
 }

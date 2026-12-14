@@ -2,6 +2,13 @@
 
 All notable changes to **WishHarness** are documented here across iterations `v0.1` through `v1.0`.
 
+## [v0.2.0] - 2026-12-15
+### Added
+- **Manual Evolution Loop (`POST /api/projects/:id/evolve`)**: Explicit conversation scope selector (include/exclude), optional evolution goal, transparent read-scope & budget summary, and isolated staging export (`data/staging/<proposalId>/`).
+- **Real Claude Code Outer Proposer**: Headless CLI integration (`claude -p --output-format stream-json --verbose --allowedTools Read,Glob,Grep --max-budget-usd ...`) confined to the isolated staging folder, plus Direct API fallback (Anthropic/OpenAI) and `[TEST MOCK]` offline proposer.
+- **Security & Validation**: `<untrusted_conversation_transcript>` prompt-injection boundary tags, regex + configured-key secret redaction before staging, and strict Zod validation of proposed capability changes.
+- **Candidate Compare & Version Lifecycle**: Before/after capability diff viewer, clickable evidence citations back to source conversations, one-click Apply (immutable `v1`, `v2`, ...), Discard, per-capability Enable/Disable toggle, Rollback to any version or v0 baseline, and automatic chaining so each evolution builds upon the current active version and sees prior attempts.
+
 ## [v0.1.0] - 2026-12-15
 ### Added
 - **Core Local Workbench & SQLite WAL Persistence**: Projects bound to local folders, multiple conversations per project, immutable UI message history separated from model working context, and autoincrement `run_events` table.

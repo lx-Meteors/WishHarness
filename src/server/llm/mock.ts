@@ -45,9 +45,14 @@ export class MockScriptedClient implements LLMClient {
     const lastMsg = options.messages[options.messages.length - 1];
     const toolResultsCount = options.messages.filter((m) => m.role === 'tool').length;
 
+    const capSectionIdx = systemText.indexOf('## Active Project Capabilities');
+    const capabilitiesText = capSectionIdx >= 0 ? systemText.slice(capSectionIdx) : '';
+
     const hasNormalizedSkill =
-      /MISSING|normalize|标准.*对比|experiment.*comparison|统一列名/i.test(systemText);
-    const hasScriptTool = /exp_compare\.py|normalize_runs/i.test(systemText);
+      capabilitiesText.length > 0 &&
+      /MISSING|normalize|标准.*对比|experiment.*comparison|统一列名/i.test(capabilitiesText);
+    const hasScriptTool =
+      capabilitiesText.length > 0 && /exp_compare\.py|normalize_runs/i.test(capabilitiesText);
 
     // Special directive for slow streaming / stop button acceptance tests
     if (/\[MOCK:SLOW\]/i.test(lastUser) && toolResultsCount === 0) {

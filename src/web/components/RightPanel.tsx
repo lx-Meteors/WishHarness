@@ -25,6 +25,9 @@ interface Props {
   versions: CapabilityVersion[];
   proposals: ProposalRecord[];
   onRefreshWorkspace: () => void;
+  onInspectProposal: (proposalId: string) => void;
+  onToggleCapability: (capabilityId: string, enabled: boolean) => Promise<void>;
+  onRollbackVersion: (versionId: string | null) => Promise<void>;
 }
 
 export const RightPanel: React.FC<Props> = ({
@@ -35,6 +38,9 @@ export const RightPanel: React.FC<Props> = ({
   versions,
   proposals,
   onRefreshWorkspace,
+  onInspectProposal,
+  onToggleCapability,
+  onRollbackVersion,
 }) => {
   const [section, setSection] = useState<'capabilities' | 'workspace'>('capabilities');
   const [capTab, setCapTab] = useState<'enabled' | 'candidates' | 'history'>('enabled');
@@ -130,18 +136,36 @@ export const RightPanel: React.FC<Props> = ({
                   activeVersion.capabilities.map((cap) => (
                     <div
                       key={cap.id}
-                      className="p-3 rounded-lg border space-y-1"
-                      style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}
+                      className="p-3 rounded-lg border space-y-1.5"
+                      style={{
+                        borderColor: 'var(--wh-border)',
+                        background: 'var(--wh-bg)',
+                        opacity: cap.enabled ? 1 : 0.6,
+                      }}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold truncate">{cap.name}</span>
-                        <span
-                          className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded"
-                          style={{ background: 'var(--wh-teal-soft)', color: 'var(--wh-teal)' }}
-                        >
-                          {cap.type}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded"
+                            style={{ background: 'var(--wh-teal-soft)', color: 'var(--wh-teal)' }}
+                          >
+                            {cap.type}
+                          </span>
+                          <button
+                            onClick={() => void onToggleCapability(cap.id, !cap.enabled)}
+                            className="text-[10px] px-1.5 py-0.5 rounded border bg-white hover:bg-black/5"
+                            style={{ borderColor: 'var(--wh-border)' }}
+                          >
+                            {cap.enabled ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
                       </div>
+                      {cap.applicableWhen && (
+                        <p className="text-[10px]" style={{ color: 'var(--wh-ink-muted)' }}>
+                          When: {cap.applicableWhen}
+                        </p>
+                      )}
                       <p className="text-[11px] leading-relaxed" style={{ color: 'var(--wh-ink-secondary)' }}>
                         {cap.content}
                       </p>
@@ -158,24 +182,33 @@ export const RightPanel: React.FC<Props> = ({
                     <Sparkles className="w-5 h-5 mx-auto opacity-40" />
                     <p className="text-xs font-medium">No evolution candidates</p>
                     <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
-                      Manual evolution proposals will appear here with diffs and evidence citations.
+                      Click <strong>Evolve</strong> to propose project rules and skills with evidence citations.
                     </p>
                   </div>
                 ) : (
                   proposals.map((p) => (
-                    <div
+                    <button
                       key={p.id}
-                      className="p-3 rounded-lg border space-y-1"
+                      onClick={() => onInspectProposal(p.id)}
+                      className="w-full text-left p-3 rounded-lg border space-y-1 hover:border-[#2d6a6a] transition-colors"
                       style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium truncate">{p.goal || 'Project evolution'}</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/5">{p.status}</span>
+                        <span
+                          className="text-[10px] px-1.5 py-0.5 rounded shrink-0"
+                          style={{
+                            background: p.status === 'ready' ? 'var(--wh-teal-soft)' : 'rgba(0,0,0,0.05)',
+                            color: p.status === 'ready' ? 'var(--wh-teal)' : 'var(--wh-ink-secondary)',
+                          }}
+                        >
+                          {p.status}
+                        </span>
                       </div>
-                      <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
-                        {p.problem || p.rationale || 'Proposal recorded'}
+                      <p className="text-[11px] line-clamp-2" style={{ color: 'var(--wh-ink-secondary)' }}>
+                        {p.problem || p.errorMessage || 'Inspect proposal diff & evidence'}
                       </p>
-                    </div>
+                    </button>
                   ))
                 )}
               </>
@@ -192,28 +225,50 @@ export const RightPanel: React.FC<Props> = ({
                     </p>
                   </div>
                 ) : (
-                  versions.map((v) => (
-                    <div
-                      key={v.id}
-                      className="p-3 rounded-lg border space-y-1"
-                      style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold">v{v.versionNum}</span>
-                        {activeVersion?.id === v.id && (
-                          <span
-                            className="text-[10px] px-1.5 py-0.5 rounded"
-                            style={{ background: 'var(--wh-green-soft)', color: 'var(--wh-green)' }}
-                          >
-                            Active
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
-                        {v.summary || `${v.capabilities?.length ?? 0} capabilities`}
-                      </p>
-                    </div>
-                  ))
+                  <>
+                    {versions.map((v) => {
+                      const isActive = activeVersion?.id === v.id;
+                      return (
+                        <div
+                          key={v.id}
+                          className="p-3 rounded-lg border space-y-1.5"
+                          style={{ borderColor: isActive ? 'var(--wh-teal)' : 'var(--wh-border)', background: 'var(--wh-bg)' }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold">v{v.versionNum}</span>
+                            {isActive ? (
+                              <span
+                                className="text-[10px] px-1.5 py-0.5 rounded"
+                                style={{ background: 'var(--wh-green-soft)', color: 'var(--wh-green)' }}
+                              >
+                                Active
+                              </span>
+                            ) : (
+                              <button
+                                onClick={() => void onRollbackVersion(v.id)}
+                                className="text-[10px] px-2 py-0.5 rounded border bg-white hover:bg-black/5"
+                                style={{ borderColor: 'var(--wh-border)' }}
+                              >
+                                Rollback
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[11px]" style={{ color: 'var(--wh-ink-secondary)' }}>
+                            {v.summary || `${v.capabilities?.length ?? 0} capabilities`}
+                          </p>
+                        </div>
+                      );
+                    })}
+                    {activeVersion && (
+                      <button
+                        onClick={() => void onRollbackVersion(null)}
+                        className="w-full py-1.5 rounded-lg border text-[11px] hover:bg-black/5"
+                        style={{ borderColor: 'var(--wh-border)', color: 'var(--wh-ink-secondary)' }}
+                      >
+                        Rollback to v0 (Baseline — no capabilities)
+                      </button>
+                    )}
+                  </>
                 )}
               </>
             )}

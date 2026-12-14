@@ -853,7 +853,97 @@ export class WishDB {
     };
   }
 
-  // ---- Proposals & Trials (foundation ready for v0.2+) ----
+  // ---- Proposals & Trials ----
+  createProposal(input: {
+    projectId: string;
+    baseVersionId: string | null;
+    status: ProposalRecord['status'];
+    goal: string | null;
+    selectedConversationIds: string[];
+    excludedConversationIds: string[];
+    readScopeSummary: string;
+    proposerEngine: string;
+    stageDir: string | null;
+    budget: ProposalRecord['budget'];
+  }): ProposalRecord {
+    const id = makeId('prop');
+    const now = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO proposals (
+          id, project_id, base_version_id, status, goal,
+          selected_conversation_ids_json, excluded_conversation_ids_json,
+          read_scope_summary, proposer_engine, proposer_log,
+          problem, rationale, changes_json, stage_dir, error_message,
+          budget_json, usage_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '[]', ?, NULL, ?, '{}', ?, ?)`
+      )
+      .run(
+        id,
+        input.projectId,
+        input.baseVersionId,
+        input.status,
+        input.goal,
+        JSON.stringify(input.selectedConversationIds),
+        JSON.stringify(input.excludedConversationIds),
+        input.readScopeSummary,
+        input.proposerEngine,
+        input.stageDir,
+        JSON.stringify(input.budget),
+        now,
+        now
+      );
+    return this.getProposal(id)!;
+  }
+
+  updateProposal(
+    id: string,
+    patch: Partial<{
+      status: ProposalRecord['status'];
+      proposerEngine: string;
+      proposerLog: string;
+      problem: string;
+      rationale: string;
+      changes: ProposalRecord['changes'];
+      stageDir: string | null;
+      errorMessage: string | null;
+      usage: ProposalRecord['usage'];
+    }>
+  ): ProposalRecord | null {
+    const cur = this.getProposal(id);
+    if (!cur) return null;
+    const now = nowIso();
+    this.db
+      .prepare(
+        `UPDATE proposals SET
+          status = ?,
+          proposer_engine = ?,
+          proposer_log = ?,
+          problem = ?,
+          rationale = ?,
+          changes_json = ?,
+          stage_dir = ?,
+          error_message = ?,
+          usage_json = ?,
+          updated_at = ?
+        WHERE id = ?`
+      )
+      .run(
+        patch.status ?? cur.status,
+        patch.proposerEngine ?? cur.proposerEngine,
+        patch.proposerLog !== undefined ? patch.proposerLog : cur.proposerLog,
+        patch.problem !== undefined ? patch.problem : cur.problem,
+        patch.rationale !== undefined ? patch.rationale : cur.rationale,
+        JSON.stringify(patch.changes ?? cur.changes),
+        patch.stageDir !== undefined ? patch.stageDir : cur.stageDir,
+        patch.errorMessage !== undefined ? patch.errorMessage : cur.errorMessage,
+        JSON.stringify(patch.usage ?? cur.usage),
+        now,
+        id
+      );
+    return this.getProposal(id);
+  }
+
   listProposals(projectId: string): ProposalRecord[] {
     const rows = this.db
       .prepare('SELECT * FROM proposals WHERE project_id = ? ORDER BY created_at DESC')
@@ -887,6 +977,107 @@ export class WishDB {
       usage: JSON.parse(String(r.usage_json || '{}')) as ProposalRecord['usage'],
       createdAt: String(r.created_at),
       updatedAt: String(r.updated_at),
+    };
+  }
+
+  createTrialRun(input: {
+    proposalId: string;
+    projectId: string;
+    caseSource: TrialRunRecord['caseSource'];
+    isSingleCase: boolean;
+    inputPrompt: string;
+    baselineVersionId: string | null;
+  }): TrialRunRecord {
+    const id = makeId('trial');
+    const now = nowIso();
+    this.db
+      .prepare(
+        `INSERT INTO trial_runs (
+          id, proposal_id, project_id, case_source, is_single_case,
+          input_prompt, status, baseline_version_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)`
+      )
+      .run(
+        id,
+        input.proposalId,
+        input.projectId,
+        input.caseSource,
+        input.isSingleCase ? 1 : 0,
+        input.inputPrompt,
+        input.baselineVersionId,
+        now
+      );
+    return this.getTrialRun(id)!;
+  }
+
+  updateTrialRun(
+    id: string,
+    patch: Partial<{
+      status: TrialRunRecord['status'];
+      baselineResult: TrialRunRecord['baselineResult'];
+      candidateResult: TrialRunRecord['candidateResult'];
+      comparison: TrialRunRecord['comparison'];
+      finishedAt: string | null;
+    }>
+  ): TrialRunRecord | null {
+    const cur = this.getTrialRun(id);
+    if (!cur) return null;
+    this.db
+      .prepare(
+        `UPDATE trial_runs SET
+          status = ?,
+          baseline_result_json = ?,
+          candidate_result_json = ?,
+          comparison_json = ?,
+          finished_at = ?
+        WHERE id = ?`
+      )
+      .run(
+        patch.status ?? cur.status,
+        patch.baselineResult !== undefined
+          ? patch.baselineResult
+            ? JSON.stringify(patch.baselineResult)
+            : null
+          : cur.baselineResult
+            ? JSON.stringify(cur.baselineResult)
+            : null,
+        patch.candidateResult !== undefined
+          ? patch.candidateResult
+            ? JSON.stringify(patch.candidateResult)
+            : null
+          : cur.candidateResult
+            ? JSON.stringify(cur.candidateResult)
+            : null,
+        patch.comparison !== undefined
+          ? patch.comparison
+            ? JSON.stringify(patch.comparison)
+            : null
+          : cur.comparison
+            ? JSON.stringify(cur.comparison)
+            : null,
+        patch.finishedAt !== undefined ? patch.finishedAt : cur.finishedAt,
+        id
+      );
+    return this.getTrialRun(id);
+  }
+
+  getTrialRun(id: string): TrialRunRecord | null {
+    const r = this.db.prepare('SELECT * FROM trial_runs WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      proposalId: String(r.proposal_id),
+      projectId: String(r.project_id),
+      caseSource: String(r.case_source) as TrialRunRecord['caseSource'],
+      isSingleCase: Boolean(r.is_single_case),
+      inputPrompt: String(r.input_prompt),
+      status: String(r.status) as TrialRunRecord['status'],
+      baselineVersionId: r.baseline_version_id ? String(r.baseline_version_id) : null,
+      baselineResult: r.baseline_result_json ? JSON.parse(String(r.baseline_result_json)) : null,
+      candidateResult: r.candidate_result_json ? JSON.parse(String(r.candidate_result_json)) : null,
+      comparison: r.comparison_json ? JSON.parse(String(r.comparison_json)) : null,
+      createdAt: String(r.created_at),
+      finishedAt: r.finished_at ? String(r.finished_at) : null,
     };
   }
 

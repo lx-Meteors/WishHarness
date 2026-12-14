@@ -30,6 +30,8 @@ import type {
   WorkspaceFileEntry,
 } from '../shared/types.js';
 import { api, subscribeConversationStream } from './api.js';
+import { CandidateCompareModal, type CapabilityDiffViewItem } from './components/CandidateCompareModal.js';
+import { EvolveModal } from './components/EvolveModal.js';
 import { RightPanel } from './components/RightPanel.js';
 import { SettingsModal } from './components/SettingsModal.js';
 
@@ -110,6 +112,12 @@ export const App: React.FC = () => {
   const [claudeDetected, setClaudeDetected] = useState(false);
   const [exampleProjectPath, setExampleProjectPath] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showEvolve, setShowEvolve] = useState(false);
+  const [evolving, setEvolving] = useState(false);
+  const [inspectingProposal, setInspectingProposal] = useState<{
+    proposal: ProposalRecord;
+    diff: CapabilityDiffViewItem[];
+  } | null>(null);
   const [showRightPanel, setShowRightPanel] = useState(true);
 
   const [projects, setProjects] = useState<Project[]>([]);
@@ -555,7 +563,7 @@ export const App: React.FC = () => {
             )}
 
             <button
-              onClick={() => notify('Manual Evolution Loop arrives in v0.2 — capability store is ready.')}
+              onClick={() => setShowEvolve(true)}
               disabled={!activeProject}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors disabled:opacity-40"
               style={{ background: 'var(--wh-teal)' }}
@@ -830,6 +838,74 @@ export const App: React.FC = () => {
           versions={versions}
           proposals={proposals}
           onRefreshWorkspace={() => activeProject && void loadWorkspace(activeProject.id)}
+          onInspectProposal={async (proposalId) => {
+            try {
+              const res = await api.getProposal(proposalId);
+              setInspectingProposal({ proposal: res.proposal, diff: res.diff });
+            } catch (err) {
+              notify((err as Error).message);
+            }
+          }}
+          onToggleCapability={async (capId, enabled) => {
+            await api.toggleCapability(capId, enabled);
+            if (activeProject) await loadWorkspace(activeProject.id);
+            notify(enabled ? 'Capability enabled' : 'Capability disabled');
+          }}
+          onRollbackVersion={async (versionId) => {
+            if (!activeProject) return;
+            await api.rollbackCapabilities(activeProject.id, versionId);
+            await loadWorkspace(activeProject.id);
+            notify(versionId ? 'Rolled back to selected capability version' : 'Rolled back to v0 baseline');
+          }}
+        />
+      )}
+
+      {/* Evolve Scope Selection Modal */}
+      {showEvolve && activeProject && (
+        <EvolveModal
+          conversations={conversations}
+          activeVersion={activeVersion}
+          settings={settings}
+          running={evolving}
+          onStartEvolve={async (selectedIds, goal) => {
+            setEvolving(true);
+            try {
+              const res = await api.evolveProject(activeProject.id, selectedIds, goal || undefined);
+              await loadWorkspace(activeProject.id);
+              setShowEvolve(false);
+              setInspectingProposal({ proposal: res.proposal, diff: res.diff });
+            } catch (err) {
+              notify((err as Error).message);
+            } finally {
+              setEvolving(false);
+            }
+          }}
+          onClose={() => setShowEvolve(false)}
+        />
+      )}
+
+      {/* Candidate Compare Modal */}
+      {inspectingProposal && activeProject && (
+        <CandidateCompareModal
+          proposal={inspectingProposal.proposal}
+          diff={inspectingProposal.diff}
+          onApply={async (proposalId) => {
+            const res = await api.applyProposal(proposalId);
+            await loadWorkspace(activeProject.id);
+            setInspectingProposal(null);
+            notify(`Applied capability version v${res.version.versionNum}`);
+          }}
+          onReject={async (proposalId) => {
+            await api.rejectProposal(proposalId);
+            await loadWorkspace(activeProject.id);
+            setInspectingProposal(null);
+            notify('Candidate proposal discarded');
+          }}
+          onJumpConversation={(convId) => {
+            setInspectingProposal(null);
+            void loadConversation(convId);
+          }}
+          onClose={() => setInspectingProposal(null)}
         />
       )}
 
