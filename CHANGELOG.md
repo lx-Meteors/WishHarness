@@ -2,6 +2,11 @@
 
 All notable changes to **WishHarness** are documented here across iterations `v0.1` through `v1.0`.
 
+## [v0.5.0] - 2026-12-15
+### Added
+- **Trial-Gated Executable Script Capabilities (P1)**: Proposals adding or revising executable `script` capabilities are gated behind a Sandboxed A/B Trial before activation (with explicit override option); applied scripts automatically materialize to `.wishharness/scripts/<key>` (`chmod 0755`) and stay synchronized across toggles and rollbacks.
+- **Capability Pack Import/Export (P1)**: Portable `wishharness-pack/v1` JSON export (`GET /api/projects/:id/capabilities/export`) and Zod-validated import (`POST /api/projects/:id/capabilities/import`) with `merge` and `replace` modes directly from the Capabilities panel.
+
 ## [v0.4.0] - 2026-12-15
 ### Added
 - **Editorial Markdown & Table Renderer (`MarkdownView`)**: Crisp, XSS-safe rendering of assistant responses including headings, fenced code blocks, lists, inline code, and Markdown comparison tables with `MISSING` cells highlighted.

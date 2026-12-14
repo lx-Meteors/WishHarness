@@ -7,6 +7,9 @@ import {
   History,
   CheckCircle2,
   RefreshCw,
+  Download,
+  Upload,
+  ShieldCheck,
 } from 'lucide-react';
 import type {
   CapabilityVersion,
@@ -46,6 +49,40 @@ export const RightPanel: React.FC<Props> = ({
   const [capTab, setCapTab] = useState<'enabled' | 'candidates' | 'history'>('enabled');
   const [wsTab, setWsTab] = useState<'files' | 'diffs'>('files');
   const [previewFile, setPreviewFile] = useState<{ path: string; content: string; truncated: boolean } | null>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [importJson, setImportJson] = useState('');
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const [importErr, setImportErr] = useState<string | null>(null);
+
+  const handleExport = async () => {
+    if (!projectId) return;
+    try {
+      const { pack } = await api.exportCapabilityPack(projectId);
+      const blob = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `wishharness-pack-${projectId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleImportSubmit = async () => {
+    if (!projectId) return;
+    setImportErr(null);
+    try {
+      const parsed = JSON.parse(importJson);
+      await api.importCapabilityPack(projectId, parsed, importMode);
+      setShowImport(false);
+      setImportJson('');
+      onRefreshWorkspace();
+    } catch (err) {
+      setImportErr((err as Error).message);
+    }
+  };
 
   const openFile = async (relPath: string) => {
     if (!projectId) return;
@@ -121,6 +158,34 @@ export const RightPanel: React.FC<Props> = ({
             ))}
           </div>
 
+          <div className="flex items-center justify-between px-3 py-1.5 border-b text-[11px]" style={{ borderColor: 'var(--wh-border)', background: 'var(--wh-bg)' }}>
+            <span style={{ color: 'var(--wh-ink-muted)' }}>
+              {activeVersion ? `Active: v${activeVersion.versionNum}` : 'Active: v0 (Baseline)'}
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => void handleExport()}
+                disabled={!projectId || !activeVersion?.capabilities?.length}
+                className="flex items-center gap-1 px-2 py-0.5 rounded border bg-white hover:bg-black/5 disabled:opacity-40"
+                style={{ borderColor: 'var(--wh-border)' }}
+                title="Export capability pack JSON"
+              >
+                <Download className="w-3 h-3" />
+                Export
+              </button>
+              <button
+                onClick={() => setShowImport(true)}
+                disabled={!projectId}
+                className="flex items-center gap-1 px-2 py-0.5 rounded border bg-white hover:bg-black/5 disabled:opacity-40"
+                style={{ borderColor: 'var(--wh-border)' }}
+                title="Import capability pack JSON"
+              >
+                <Upload className="w-3 h-3" />
+                Import
+              </button>
+            </div>
+          </div>
+
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
             {capTab === 'enabled' && (
               <>
@@ -144,7 +209,14 @@ export const RightPanel: React.FC<Props> = ({
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold truncate">{cap.name}</span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          {cap.verified && (
+                            <span title="Verified via Sandboxed A/B Trial">
+                              <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--wh-green)' }} />
+                            </span>
+                          )}
+                          <span className="text-xs font-semibold truncate">{cap.name}</span>
+                        </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span
                             className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded"
@@ -373,6 +445,67 @@ export const RightPanel: React.FC<Props> = ({
       {/* File Preview Overlay (Markdown / CSV Table / Code) */}
       {previewFile && (
         <ArtifactPreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
+      )}
+
+      {/* Capability Pack Import Modal */}
+      {showImport && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div
+            className="w-full max-w-lg rounded-xl border shadow-xl p-5 space-y-3"
+            style={{ background: 'var(--wh-card)', borderColor: 'var(--wh-border)' }}
+          >
+            <h3 className="text-sm font-semibold">Import Capability Pack (JSON)</h3>
+            {importErr && (
+              <p className="text-xs px-3 py-2 rounded-lg" style={{ background: 'var(--wh-red-soft)', color: 'var(--wh-red)' }}>
+                {importErr}
+              </p>
+            )}
+            <textarea
+              value={importJson}
+              onChange={(e) => setImportJson(e.target.value)}
+              rows={8}
+              placeholder='Paste exported "wishharness-pack/v1" JSON here...'
+              className="w-full rounded-lg border p-2.5 text-xs font-mono-code bg-white"
+              style={{ borderColor: 'var(--wh-border)' }}
+            />
+            <div className="flex items-center justify-between">
+              <div className="flex gap-3 text-xs">
+                <label className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    checked={importMode === 'merge'}
+                    onChange={() => setImportMode('merge')}
+                  />
+                  Merge with active
+                </label>
+                <label className="flex items-center gap-1">
+                  <input
+                    type="radio"
+                    checked={importMode === 'replace'}
+                    onChange={() => setImportMode('replace')}
+                  />
+                  Replace active
+                </label>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setShowImport(false)}
+                  className="px-3 py-1.5 rounded-lg text-xs border bg-white"
+                  style={{ borderColor: 'var(--wh-border)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => void handleImportSubmit()}
+                  className="px-3.5 py-1.5 rounded-lg text-xs text-white font-medium"
+                  style={{ background: 'var(--wh-teal)' }}
+                >
+                  Import Pack
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </aside>
   );

@@ -139,9 +139,10 @@ export const api = {
       trials: import('../shared/types.js').TrialRunRecord[];
     }>(`/api/proposals/${proposalId}`),
 
-  applyProposal: (proposalId: string) =>
+  applyProposal: (proposalId: string, allowUnverifiedScripts = false) =>
     request<{ version: CapabilityVersion; proposal: ProposalRecord }>(`/api/proposals/${proposalId}/apply`, {
       method: 'POST',
+      body: JSON.stringify({ allowUnverifiedScripts }),
     }),
 
   rejectProposal: (proposalId: string) =>
@@ -169,6 +170,15 @@ export const api = {
         body: JSON.stringify({ versionId }),
       }
     ),
+
+  exportCapabilityPack: (projectId: string) =>
+    request<{ pack: Record<string, unknown> }>(`/api/projects/${projectId}/capabilities/export`),
+
+  importCapabilityPack: (projectId: string, pack: unknown, mode: 'merge' | 'replace') =>
+    request<{ version: CapabilityVersion }>(`/api/projects/${projectId}/capabilities/import`, {
+      method: 'POST',
+      body: JSON.stringify({ pack, mode }),
+    }),
 };
 
 export function subscribeConversationStream(

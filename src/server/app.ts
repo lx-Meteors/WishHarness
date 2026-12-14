@@ -10,7 +10,9 @@ import {
   applyProposalToProject,
   computeProposalDiff,
   rollbackProjectVersion,
+  syncWorkspaceScripts,
 } from './evolution/capabilities.js';
+import { exportProjectCapabilityPack, importCapabilityPackToProject } from './evolution/packs.js';
 import { EvolutionManager } from './evolution/proposer.js';
 import { runSandboxedABTrial } from './evolution/trial.js';
 import { InnerHarnessManager } from './harness/inner.js';
@@ -514,10 +516,13 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
       res.status(404).json({ error: 'Proposal not found' });
       return;
     }
+    const allowUnverifiedScripts = Boolean((req.body as Record<string, unknown> | undefined)?.allowUnverifiedScripts);
     try {
       const trials = db.listTrialRuns(proposal.id);
-      const verified = trials.some((t) => t.status === 'completed' && t.comparison?.verdict === 'improved');
-      const version = applyProposalToProject(db, proposal, { verified });
+      const verified = trials.some(
+        (t) => t.status === 'completed' && (t.comparison?.verdict === 'improved' || t.comparison?.verdict === 'mixed')
+      );
+      const version = applyProposalToProject(db, proposal, { verified, allowUnverifiedScripts });
       res.json({ version, proposal: db.getProposal(proposal.id) });
     } catch (err) {
       res.status(400).json({ error: (err as Error).message });
@@ -578,7 +583,35 @@ export function createApp(options?: { dbPath?: string; staticDir?: string }): Ap
       res.status(404).json({ error: 'Capability not found' });
       return;
     }
+    const project = db.getProject(updated.projectId);
+    if (project && project.activeCapabilityVersionId === updated.versionId) {
+      syncWorkspaceScripts(project.rootPath, db.listCapabilitiesForVersion(updated.versionId));
+    }
     res.json({ capability: updated });
+  });
+
+  app.get('/api/projects/:projectId/capabilities/export', (req, res) => {
+    try {
+      const pack = exportProjectCapabilityPack(db, req.params.projectId);
+      res.json({ pack });
+    } catch (err) {
+      res.status(404).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/projects/:projectId/capabilities/import', (req, res) => {
+    const body = req.body as { pack?: unknown; mode?: 'merge' | 'replace' };
+    try {
+      const version = importCapabilityPackToProject(
+        db,
+        req.params.projectId,
+        body.pack ?? body,
+        body.mode === 'replace' ? 'replace' : 'merge'
+      );
+      res.status(201).json({ version });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
   });
 
   app.post('/api/projects/:projectId/capabilities/rollback', (req, res) => {

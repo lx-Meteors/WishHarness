@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type {
   CapabilityItem,
   CapabilityVersion,
@@ -5,6 +7,39 @@ import type {
   ProposedCapabilityChange,
 } from '../../shared/types.js';
 import type { WishDB } from '../db.js';
+
+export function syncWorkspaceScripts(workspaceRoot: string, capabilities: CapabilityItem[]): string[] {
+  const scriptsDir = path.join(workspaceRoot, '.wishharness', 'scripts');
+  const activeScripts = capabilities.filter((c) => c.enabled && c.type === 'script' && c.scriptCode);
+
+  if (activeScripts.length === 0) {
+    if (fs.existsSync(scriptsDir)) {
+      fs.rmSync(scriptsDir, { recursive: true, force: true });
+    }
+    return [];
+  }
+
+  fs.mkdirSync(scriptsDir, { recursive: true });
+  const keepNames = new Set<string>();
+  const materialized: string[] = [];
+
+  for (const s of activeScripts) {
+    const safeName = path.basename(s.key);
+    keepNames.add(safeName);
+    const fullPath = path.join(scriptsDir, safeName);
+    fs.writeFileSync(fullPath, s.scriptCode!, { encoding: 'utf8', mode: 0o755 });
+    materialized.push(path.join('.wishharness', 'scripts', safeName));
+  }
+
+  // Remove stale script files no longer in the active version
+  for (const existing of fs.readdirSync(scriptsDir)) {
+    if (!keepNames.has(existing)) {
+      fs.rmSync(path.join(scriptsDir, existing), { force: true });
+    }
+  }
+
+  return materialized;
+}
 
 export interface CapabilityDiffItem {
   key: string;
@@ -115,13 +150,23 @@ export function computeProposalDiff(
 export function applyProposalToProject(
   db: WishDB,
   proposal: ProposalRecord,
-  options?: { verified?: boolean }
+  options?: { verified?: boolean; allowUnverifiedScripts?: boolean }
 ): CapabilityVersion {
   if (proposal.status !== 'ready') {
     throw new Error(`Proposal ${proposal.id} cannot be applied in status "${proposal.status}".`);
   }
   const project = db.getProject(proposal.projectId);
   if (!project) throw new Error(`Project not found: ${proposal.projectId}`);
+
+  // Trial-gate executable script capabilities unless verified or explicitly overridden
+  const hasNewScript = proposal.changes.some(
+    (c) => c.type === 'script' && c.action !== 'remove' && Boolean(c.scriptCode)
+  );
+  if (hasNewScript && !options?.verified && !options?.allowUnverifiedScripts) {
+    throw new Error(
+      'This proposal adds or modifies an executable script capability. Run a Sandboxed A/B Trial first (or pass allowUnverifiedScripts: true).'
+    );
+  }
 
   const baseVersionId = project.activeCapabilityVersionId;
   const baseCaps = baseVersionId ? db.listCapabilitiesForVersion(baseVersionId) : [];
@@ -141,6 +186,7 @@ export function applyProposalToProject(
   );
 
   db.setProjectActiveVersion(project.id, newVersion.id);
+  syncWorkspaceScripts(project.rootPath, newVersion.capabilities || []);
   db.updateProposal(proposal.id, { status: 'applied' });
   return newVersion;
 }
@@ -155,6 +201,7 @@ export function rollbackProjectVersion(
 
   if (targetVersionId === null) {
     db.setProjectActiveVersion(projectId, null);
+    syncWorkspaceScripts(project.rootPath, []);
     return { activeVersion: null };
   }
 
@@ -164,5 +211,6 @@ export function rollbackProjectVersion(
   }
 
   db.setProjectActiveVersion(projectId, version.id);
+  syncWorkspaceScripts(project.rootPath, version.capabilities || []);
   return { activeVersion: version };
 }

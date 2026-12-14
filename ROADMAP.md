@@ -10,7 +10,7 @@ WishHarness evolves iteratively from a rock-solid local AI workbench into a self
   - Isolated workspace snapshot cloning, scrubbed network-blocked sandbox env, holdout preference & single-case labeling, side-by-side Baseline vs Candidate trial comparison, and feeding prior evolution/trial history into subsequent evolutions.
 - [x] **v0.4 — UI Craft Polish, `@file` Mentions, Artifact Previewers & Live Diagnostics**
   - Markdown/CSV/code/diff previewers, `@file` composer autocomplete, conversation management (rename/archive), live model connectivity tester, and full coverage of all quiet UI states.
-- [ ] **v0.5 — P1: Trial-Gated Script Capabilities & Capability Pack Import/Export**
+- [x] **v0.5 — P1: Trial-Gated Script Capabilities & Capability Pack Import/Export**
   - Executable project `script` tools materialized into `.wishharness/scripts/` behind A/B verification, plus JSON capability pack export/import across projects.
 - [ ] **v0.6 — P1: SQLite FTS5 Global Search (`Cmd/Ctrl+K`), Dark Theme & Keyboard Shortcuts**
   - Instant full-text search across conversations, messages, capabilities, and workspace files; quiet Dark Ink theme; keyboard-first command palette.

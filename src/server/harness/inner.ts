@@ -8,6 +8,7 @@ import {
   type ToolDefinition,
 } from '../llm/index.js';
 import { compactWorkingContextIfNeeded } from './compaction.js';
+import { syncWorkspaceScripts } from '../evolution/capabilities.js';
 import {
   classifyCommand,
   executeWorkspaceShell,
@@ -422,6 +423,7 @@ export class InnerHarnessManager {
       });
 
       if (loadedCapabilities.length > 0) {
+        syncWorkspaceScripts(project.rootPath, loadedCapabilities);
         this.emit(runId, conversationId, 'capabilities_loaded', {
           versionId: runInitial.capabilityVersionId,
           capabilities: loadedCapabilities.map((c) => ({ id: c.id, key: c.key, name: c.name, type: c.type })),
