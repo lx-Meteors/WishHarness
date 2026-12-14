@@ -1,0 +1,11 @@
+node_modules/
+dist/
+data/
+.wishharness/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+coverage/
+tmp/

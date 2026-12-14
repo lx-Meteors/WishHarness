@@ -1,0 +1,8 @@
+{
+  "experiment": "lr_tune_v2",
+  "model": "resnet18",
+  "learning_rate": 0.0003,
+  "batch_size": 64,
+  "dropout": 0.0,
+  "seed": 42
+}

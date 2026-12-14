@@ -1,0 +1,6 @@
+experiment: dropout_ablation_v3
+model: resnet18
+learning_rate: 0.0003
+batch_size: 64
+dropout: 0.2
+seed: 42
